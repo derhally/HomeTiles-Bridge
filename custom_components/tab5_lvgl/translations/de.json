@@ -411,6 +411,9 @@
       },
       "firmware_version": {
         "name": "Firmware-Version"
+      },
+      "mac_address": {
+        "name": "MAC-Adresse"
       }
     },
     "assist_satellite": {
@@ -421,6 +424,11 @@
     "button": {
       "assist": {
         "name": "Assist starten"
+      }
+    },
+    "media_player": {
+      "speaker": {
+        "name": "Lautsprecher"
       }
     }
   },

@@ -421,6 +421,8 @@ class SatelliteTimersTest(unittest.IsolatedAsyncioTestCase):
     async def test_no_speech_without_announcements(self):
         # Without announcements on the satellite the panel's chime alone tells it.
         satellite = await self.start()
+        # A satellite without its own async_announce.
+        satellite.__class__ = type("SilentSatellite", (type(satellite),), {"async_announce": None})
         satellite.handle_timer_event("finished", Timer(name="Pasta", language="de"))
         await self.request({"v": 1, "op": "speak", "id": TIMER_ID})
         self.assertEqual(satellite.announced, [])

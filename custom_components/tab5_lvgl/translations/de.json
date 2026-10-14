@@ -276,6 +276,15 @@
           "relaxed": "Entspannt"
         }
       },
+      "assist_screen_style": {
+        "name": "Assist-Anzeige",
+        "state": {
+          "atom": "Atom",
+          "reactor": "Reaktor",
+          "dot_halo": "Punkt-Halo",
+          "voice_pills": "Sprach-Pillen"
+        }
+      },
       "timer_sound": {
         "name": "Timer-Ton",
         "state": {

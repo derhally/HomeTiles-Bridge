@@ -61,3 +61,7 @@ dismiss_message:
       example: washing_machine
       selector:
         text:
+
+reload_assist_screens:
+  name: Reload Assist screens
+  description: Read the Assist screen files in <config>/hometiles/assist_screens again and send them to every panel. Panels with screen file support list them after their built-in styles.

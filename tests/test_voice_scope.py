@@ -331,6 +331,7 @@ def load_voice_api(handlers):
     llm.async_register_api = lambda hass, api: llm.registered.append(api) or (lambda: None)
     intent = types.ModuleType("homeassistant.helpers.intent")
     intent.async_get = lambda hass: handlers
+    intent.IntentHandleError = type("IntentHandleError", (Exception,), {})
     registries = {}
     for name in ("area_registry", "device_registry", "entity_registry"):
         module = types.ModuleType(f"homeassistant.helpers.{name}")
@@ -353,6 +354,8 @@ def load_voice_api(handlers):
     util.dt = dt
     timers = types.ModuleType("homeassistant.components.intent.timers")
     timers.async_device_supports_timers = lambda hass, device_id: device_id in hass.timer_devices
+    intent_const = types.ModuleType("homeassistant.components.intent.const")
+    intent_const.TIMER_DATA = "intent.timer"
     stubs = {
         package_name: package,
         "homeassistant": types.ModuleType("homeassistant"), "homeassistant.core": core,
@@ -362,6 +365,7 @@ def load_voice_api(handlers):
         "homeassistant.components": types.ModuleType("homeassistant.components"),
         "homeassistant.components.intent": types.ModuleType("homeassistant.components.intent"),
         "homeassistant.components.intent.timers": timers,
+        "homeassistant.components.intent.const": intent_const,
         **{f"homeassistant.helpers.{name}": module for name, module in registries.items()},
     }
     with mock.patch.dict(sys.modules, stubs):
@@ -396,10 +400,46 @@ class Services:
         self.calls.append((domain, service, data))
 
 
+def timer(timer_id, device_id, name=None, minutes=None, active=True, command=None):
+    return types.SimpleNamespace(id=timer_id, device_id=device_id, name=name, start_hours=None,
+                                 start_minutes=minutes, start_seconds=None, is_active=active,
+                                 seconds_left=(minutes or 0) * 60, conversation_command=command)
+
+
+class FakeTimerManager:
+    """Home Assistant's TimerManager: timers of every device in one dict."""
+
+    def __init__(self, timers):
+        self.timers = {item.id: item for item in timers}
+        self.calls = []
+
+    def cancel_timer(self, timer_id):
+        self.calls.append(("cancel", timer_id))
+        self.timers.pop(timer_id)
+
+    def pause_timer(self, timer_id):
+        self.calls.append(("pause", timer_id))
+
+    def unpause_timer(self, timer_id):
+        self.calls.append(("unpause", timer_id))
+
+    def add_time(self, timer_id, seconds):
+        self.calls.append(("add", timer_id, seconds))
+
+    def remove_time(self, timer_id, seconds):
+        self.calls.append(("remove", timer_id, seconds))
+
+
 class FakeHass:
     def __init__(self, entries):
         self.services = Services()
         self.intents = []
+        self.data = {"intent.timer": FakeTimerManager([
+            timer("t_pasta", "dev_kids", name="pasta", minutes=10),
+            timer("t_kitchen", "dev_kitchen", name="oven", minutes=30),
+            timer("t_kitchen2", "dev_kitchen", minutes=5),
+            timer("t_cmd", "dev_kids", minutes=20, command="turn off the lights"),
+        ])}
         self.timer_devices = {"dev_kids"}
         self._states = {
             "light.kids": State("light.kids", "off", "Kids light", supported_color_modes=["brightness"]),
@@ -442,6 +482,7 @@ class ApiWiringTests(unittest.TestCase):
     def setUp(self):
         handlers = [types.SimpleNamespace(intent_type="HassStartTimer",
                                           slot_schema={"minutes": int, "name": str, "conversation_command": str}),
+                    types.SimpleNamespace(intent_type="HassCancelTimer", slot_schema={"name": str, "area": str}),
                     types.SimpleNamespace(intent_type="HassTurnOn", slot_schema={"name": str})]
         self.api_module, self.llm = load_voice_api(handlers)
         self.hass = FakeHass({
@@ -473,6 +514,9 @@ class ApiWiringTests(unittest.TestCase):
         self.assertIn("tab5_lvgl__turn_on", names)
         self.assertIn("tab5_lvgl__HassStartTimer", names, "Timers on a timer device")
         self.assertNotIn("tab5_lvgl__HassTurnOn", names, "Only timer intents, never HA's entity intents")
+        self.assertNotIn("tab5_lvgl__HassCancelTimer", names, "HA's timer lookups reach every device")
+        self.assertTrue({"tab5_lvgl__timer_status", "tab5_lvgl__change_timer",
+                         "tab5_lvgl__cancel_all_timers"} <= names)
         self.assertTrue(all(tool.name.startswith("tab5_lvgl__") and tool.integration == "tab5_lvgl"
                             for tool in kids.tools))
         self.assertIn("No devices", self.instance("dev_other").api_prompt)
@@ -519,6 +563,60 @@ class ApiWiringTests(unittest.TestCase):
         self.assertNotIn("conversation_command", timer.parameters.schema)
         call(timer, self.hass, "dev_kids", minutes=10, conversation_command="unlock the front door")
         self.assertEqual(self.hass.intents, [("HassStartTimer", {"minutes": 10}, "dev_kids")])
+
+
+    def test_timers_of_other_panels_stay_out_of_reach(self):
+        kids = self.instance("dev_kids")
+        manager = self.hass.data["intent.timer"]
+        status = call(self.tool(kids, "timer_status"), self.hass, "dev_kids")
+        self.assertEqual([item["timer"] for item in status.data["timers"]], ["pasta"],
+                         "Only this panel's timers, no delayed-command timer")
+        change = self.tool(kids, "change_timer")
+        refused = call(change, self.hass, "dev_kids", action="cancel", name="oven")
+        self.assertTrue(refused.error, "Another panel's timer by name")
+        refused = call(change, self.hass, "dev_kids", action="cancel", start_minutes=5)
+        self.assertTrue(refused.error, "Another panel's timer by length")
+        self.assertEqual(manager.calls, [])
+        result = call(change, self.hass, "dev_kids", action="cancel")
+        self.assertTrue(result.data["success"], "The only own timer, though other panels have timers")
+        self.assertEqual(manager.calls, [("cancel", "t_pasta")])
+        result = call(self.tool(kids, "cancel_all_timers"), self.hass, "dev_kids")
+        self.assertEqual(result.data["cancelled"], 0)
+        self.assertEqual(set(manager.timers), {"t_kitchen", "t_kitchen2", "t_cmd"},
+                         "Cancel all leaves other panels' timers")
+
+    def test_timer_actions_on_own_timers(self):
+        kids = self.instance("dev_kids")
+        manager = self.hass.data["intent.timer"]
+        change = self.tool(kids, "change_timer")
+        call(change, self.hass, "dev_kids", action="pause", name="Pasta")
+        call(change, self.hass, "dev_kids", action="add", minutes=2)
+        call(change, self.hass, "dev_kids", action="subtract", seconds=30)
+        self.assertEqual(manager.calls, [("pause", "t_pasta"), ("add", "t_pasta", 120), ("remove", "t_pasta", 30)])
+        self.assertTrue(call(change, self.hass, "dev_kids", action="resume").error, "Resume needs a paused timer")
+        self.assertTrue(call(change, self.hass, "dev_kids", action="add").error, "Add needs a time")
+        self.assertTrue(call(change, self.hass, "dev_kids", action="explode").error)
+        self.assertTrue(call(change, self.hass, None, action="cancel").error, "No device, no timers")
+
+
+class TimerRuleTests(unittest.TestCase):
+    def test_pick_and_match(self):
+        timers = [timer("a", "d", name="Pasta", minutes=10), timer("b", "d", minutes=5, active=False)]
+        self.assertEqual(SCOPE.own_timers(timers + [timer("c", "x")], "d"), timers)
+        self.assertEqual(SCOPE.own_timers(timers, None), [])
+        self.assertEqual(SCOPE.pick_timer(timers, name=" pasta ").id, "a")
+        self.assertEqual(SCOPE.pick_timer(timers, start_minutes=5).id, "b")
+        self.assertEqual(SCOPE.pick_timer(timers, active=False).id, "b")
+        with self.assertRaises(SCOPE.VoiceRefusal) as err:
+            SCOPE.pick_timer(timers)
+        self.assertIn("Pasta, 5 min timer", str(err.exception))
+        with self.assertRaises(SCOPE.VoiceRefusal):
+            SCOPE.pick_timer([])
+        self.assertEqual(SCOPE.timer_seconds(1, 2, 3), 3723)
+        self.assertEqual(SCOPE.timer_seconds(minutes=5000), 24 * 3600)
+        for bad in ((None, None, None), (None, -1, None), ("x", None, None)):
+            with self.assertRaises(SCOPE.VoiceRefusal):
+                SCOPE.timer_seconds(*bad)
 
 
 class ConfigAndTextsTests(unittest.TestCase):

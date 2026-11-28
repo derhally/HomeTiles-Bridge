@@ -542,3 +542,94 @@ def build_prompt(panel_name: str, entities: Mapping[str, ScopedEntity],
   if len(ordered) > MAX_PROMPT_ENTITIES:
     lines.append(f"({len(ordered) - MAX_PROMPT_ENTITIES} more devices; ask the get_state tool by name.)")
   return "\n".join(lines)
+
+
+# Voice timers. Home Assistant's own timer intents find a timer by name or
+# area in the whole home, and take the only running timer even when another
+# device started it, so a panel could cancel or read another room's timers.
+# The room-control timer tools only ever see the speaking panel's timers.
+
+TIMER_ACTIONS = ("cancel", "pause", "resume", "add", "subtract")
+
+
+def own_timers(timers: Iterable[Any], device_id: Optional[str]) -> List[Any]:
+  """Timers the device started, without delayed-command timers."""
+  if not device_id:
+    return []
+  return [timer for timer in timers
+          if getattr(timer, "device_id", None) == device_id and not getattr(timer, "conversation_command", None)]
+
+
+def _timer_name(timer: Any) -> str:
+  return (getattr(timer, "name", None) or "").strip().casefold()
+
+
+def describe_timer(timer: Any) -> str:
+  """A short label: its name, otherwise its starting length."""
+  name = (getattr(timer, "name", None) or "").strip()
+  if name:
+    return name
+  parts = []
+  for attr, unit in (("start_hours", "h"), ("start_minutes", "min"), ("start_seconds", "s")):
+    value = getattr(timer, attr, None)
+    if value:
+      parts.append(f"{value} {unit}")
+  return " ".join(parts) + " timer" if parts else "timer"
+
+
+def match_timers(timers: Sequence[Any], *, name: Optional[str] = None, start_hours: Optional[int] = None,
+                 start_minutes: Optional[int] = None, start_seconds: Optional[int] = None,
+                 active: Optional[bool] = None) -> List[Any]:
+  """Filter the panel's own timers by name, starting length and state."""
+  matched = list(timers)
+  if active is not None:
+    matched = [timer for timer in matched if bool(getattr(timer, "is_active", True)) == active]
+  wanted = (name or "").strip().casefold()
+  if wanted:
+    matched = [timer for timer in matched if _timer_name(timer) == wanted]
+  if any(value is not None for value in (start_hours, start_minutes, start_seconds)):
+    start = tuple(int(value) if value is not None else None for value in (start_hours, start_minutes, start_seconds))
+    matched = [timer for timer in matched
+               if tuple(getattr(timer, attr, None) for attr in ("start_hours", "start_minutes", "start_seconds"))
+               == start]
+  return matched
+
+
+def pick_timer(timers: Sequence[Any], **filters: Any) -> Any:
+  """Exactly one of the panel's own timers, or a refusal the model can say."""
+  if not timers:
+    raise VoiceRefusal("This panel has no timers running.")
+  matched = match_timers(timers, **filters)
+  if not matched:
+    raise VoiceRefusal("No timer on this panel matches that. Timers on other panels cannot be used from here.")
+  if len(matched) > 1:
+    names = ", ".join(describe_timer(timer) for timer in matched)
+    raise VoiceRefusal(f"This panel has several matching timers ({names}); ask which one.")
+  return matched[0]
+
+
+def timer_seconds(hours: Any = None, minutes: Any = None, seconds: Any = None) -> int:
+  """Total seconds of an add/subtract request; refuses nothing or negative."""
+  total = 0
+  for value, factor in ((hours, 3600), (minutes, 60), (seconds, 1)):
+    if value is None:
+      continue
+    try:
+      number = int(float(value))
+    except (TypeError, ValueError):
+      raise VoiceRefusal("The time to add or take off is not a number.") from None
+    if number < 0:
+      raise VoiceRefusal("Give the time to add or take off as a positive number.")
+    total += number * factor
+  if total <= 0:
+    raise VoiceRefusal("Say how much time to add or take off.")
+  return min(total, 24 * 3600)
+
+
+def timer_summary(timer: Any) -> Dict[str, Any]:
+  seconds_left = getattr(timer, "seconds_left", None)
+  return {
+    "timer": describe_timer(timer),
+    "running": bool(getattr(timer, "is_active", True)),
+    "seconds_left": int(seconds_left) if seconds_left is not None else None,
+  }

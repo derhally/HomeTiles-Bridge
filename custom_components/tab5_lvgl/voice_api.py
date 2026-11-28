@@ -8,9 +8,12 @@ holds the lists. Every tool call checks the lists again before it calls a
 fixed Home Assistant service, so a model that ignores the prompt still
 cannot reach anything else.
 
-Timers use Home Assistant's own timer intents on the speaking device, like
-the Assist API, without the "command when the timer ends": that command
-would run through the default agent and its exposure list.
+Starting a timer uses Home Assistant's own timer intent on the speaking
+device, without the "command when the timer ends": that command would run
+through the default agent and its exposure list. Home Assistant's other timer
+intents find timers in the whole home (by name, by area, or the only one
+running), so the API has its own tools for those that see only the timers
+the speaking panel started.
 """
 
 from __future__ import annotations
@@ -40,6 +43,10 @@ try:
   from homeassistant.components.intent.timers import async_device_supports_timers
 except ImportError:  # pragma: no cover - the intent integration is always there
   async_device_supports_timers = None
+try:
+  from homeassistant.components.intent.const import TIMER_DATA
+except ImportError:  # pragma: no cover
+  TIMER_DATA = "intent.timer"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -51,10 +58,9 @@ DATA_VOICE_API = "_voice_api_unsub"
 _ToolResult = getattr(llm, "ToolResult", None)
 _ToolAnnotations = getattr(llm, "ToolAnnotations", None)
 
-TIMER_INTENTS = (
-  "HassStartTimer", "HassCancelTimer", "HassCancelAllTimers", "HassIncreaseTimer",
-  "HassDecreaseTimer", "HassPauseTimer", "HassUnpauseTimer", "HassTimerStatus",
-)
+# The one Home Assistant timer intent the API offers: a new timer always
+# belongs to the speaking device.
+START_TIMER_INTENT = "HassStartTimer"
 # HassStartTimer's slot that runs a sentence through the default agent when
 # the timer ends.
 TIMER_COMMAND_SLOT = "conversation_command"
@@ -308,12 +314,12 @@ CONTROL_TOOLS = (TurnOnTool, TurnOffTool, SetLightTool, SetPositionTool, SetClim
 
 
 class _TimerTool(llm.IntentTool):
-  """Home Assistant's timer intent on the speaking device; HassStartTimer
-  without the command it would run at the end."""
+  """Home Assistant's start-timer intent on the speaking device, without the
+  command it would run at the end."""
 
   def __init__(self, handler: Any) -> None:
     super().__init__(f"{TOOL_PREFIX}{handler.intent_type}", handler)
-    _annotate(self, read_only=handler.intent_type == "HassTimerStatus")
+    _annotate(self, read_only=False)
     schema = getattr(self.parameters, "schema", None)
     if isinstance(schema, dict):
       kept = {key: value for key, value in schema.items() if str(key) != TIMER_COMMAND_SLOT}
@@ -324,6 +330,98 @@ class _TimerTool(llm.IntentTool):
     if isinstance(tool_input.tool_args, dict):
       tool_input.tool_args.pop(TIMER_COMMAND_SLOT, None)
     return await super().async_call(hass, tool_input, llm_context)
+
+
+class _OwnTimerTool(llm.Tool):
+  """A timer tool that sees only the timers the speaking panel started."""
+
+  read_only = False
+
+  def __init__(self) -> None:
+    _annotate(self, read_only=self.read_only)
+
+  async def async_call(self, hass: HomeAssistant, tool_input: Any, llm_context: Any) -> Any:
+    args = dict(tool_input.tool_args or {})
+    manager = hass.data.get(TIMER_DATA)
+    timers = scope_rules.own_timers(getattr(manager, "timers", {}).values(), llm_context.device_id)
+    try:
+      return _result(self.run(manager, timers, args))
+    except VoiceRefusal as err:
+      _LOGGER.info("HomeTiles voice refused %s: %s", self.name, err)
+      return _result({"success": False, "error": str(err)}, error=True)
+    except intent.IntentHandleError as err:
+      # The timer finished or was cancelled in the meantime.
+      return _result({"success": False, "error": str(err) or "That timer is gone."}, error=True)
+
+  def run(self, manager: Any, timers: List[Any], args: Dict[str, Any]) -> Dict[str, Any]:
+    raise NotImplementedError
+
+
+_TIMER_FILTERS: Dict[Any, Any] = {
+  vol.Optional("name", description="The timer's name, if the user names one."): str,
+  vol.Optional("start_hours", description="Hours the timer was set to, to tell timers apart."): vol.Coerce(int),
+  vol.Optional("start_minutes", description="Minutes the timer was set to."): vol.Coerce(int),
+  vol.Optional("start_seconds", description="Seconds the timer was set to."): vol.Coerce(int),
+}
+
+
+def _filters(args: Dict[str, Any]) -> Dict[str, Any]:
+  return {key: args.get(key) for key in ("name", "start_hours", "start_minutes", "start_seconds")}
+
+
+class TimerStatusTool(_OwnTimerTool):
+  name = f"{TOOL_PREFIX}timer_status"
+  description = "List this panel's timers with the time left. Timers of other panels are not listed."
+  parameters = vol.Schema(dict(_TIMER_FILTERS))
+  read_only = True
+
+  def run(self, manager, timers, args):
+    matched = scope_rules.match_timers(timers, **_filters(args))
+    return {"timers": [scope_rules.timer_summary(timer) for timer in matched]}
+
+
+class ChangeTimerTool(_OwnTimerTool):
+  name = f"{TOOL_PREFIX}change_timer"
+  description = ("Cancel, pause, resume, add time to or take time off one of this panel's timers. "
+                 "Timers of other panels cannot be changed.")
+  parameters = vol.Schema({
+    vol.Required("action"): vol.In(list(scope_rules.TIMER_ACTIONS)),
+    **_TIMER_FILTERS,
+    vol.Optional("hours", description="For add or subtract."): vol.Coerce(int),
+    vol.Optional("minutes", description="For add or subtract."): vol.Coerce(int),
+    vol.Optional("seconds", description="For add or subtract."): vol.Coerce(int),
+  })
+
+  def run(self, manager, timers, args):
+    action = args.get("action")
+    if action not in scope_rules.TIMER_ACTIONS:
+      raise VoiceRefusal("Unknown timer action.")
+    active = True if action == "pause" else False if action == "resume" else None
+    timer = scope_rules.pick_timer(timers, active=active, **_filters(args))
+    if action == "cancel":
+      manager.cancel_timer(timer.id)
+    elif action == "pause":
+      manager.pause_timer(timer.id)
+    elif action == "resume":
+      manager.unpause_timer(timer.id)
+    else:
+      seconds = scope_rules.timer_seconds(args.get("hours"), args.get("minutes"), args.get("seconds"))
+      (manager.add_time if action == "add" else manager.remove_time)(timer.id, seconds)
+    return {"success": True, "action": action, "timer": scope_rules.describe_timer(timer)}
+
+
+class CancelAllTimersTool(_OwnTimerTool):
+  name = f"{TOOL_PREFIX}cancel_all_timers"
+  description = "Cancel all of this panel's timers. Timers of other panels stay."
+  parameters = vol.Schema({})
+
+  def run(self, manager, timers, args):
+    for timer in timers:
+      manager.cancel_timer(timer.id)
+    return {"success": True, "cancelled": len(timers)}
+
+
+OWN_TIMER_TOOLS = (TimerStatusTool, ChangeTimerTool, CancelAllTimersTool)
 
 
 @callback
@@ -358,7 +456,8 @@ class HomeTilesRoomAPI(llm.API):
         tools += [tool() for tool in CONTROL_TOOLS]
       if llm_context.device_id and _supports_timers(hass, llm_context.device_id):
         tools += [_TimerTool(handler) for handler in intent.async_get(hass)
-                  if handler.intent_type in TIMER_INTENTS]
+                  if handler.intent_type == START_TIMER_INTENT]
+        tools += [tool() for tool in OWN_TIMER_TOOLS]
     prompt += f"\nCurrent time is {now.strftime('%H:%M')}, today is {now.strftime('%A, %Y-%m-%d')}."
     return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context, tools=tools)
 

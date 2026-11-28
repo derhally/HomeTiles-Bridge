@@ -50,7 +50,7 @@ ON_OFF_DOMAINS = frozenset({
   "media_player", "climate", "automation",
 })
 ACTIVATE_SERVICES = {"scene": "turn_on", "script": "turn_on", "button": "press", "input_button": "press"}
-CONTROL_DOMAINS = ON_OFF_DOMAINS | frozenset({"cover", "valve"}) | frozenset(ACTIVATE_SERVICES)
+CONTROL_DOMAINS = ON_OFF_DOMAINS | frozenset({"cover", "valve", "timer"}) | frozenset(ACTIVATE_SERVICES)
 
 # More entities than this in one panel's lists are cut from the prompt (the
 # tools still check the full lists); a small model needs a short prompt.
@@ -76,6 +76,15 @@ MEDIA_COMMANDS = {
   "previous": ("media_previous_track", MEDIA_PREVIOUS),
 }
 COVER_COMMANDS = {"open": ("open", COVER_OPEN), "close": ("close", COVER_CLOSE), "stop": ("stop", COVER_STOP)}
+# Timer helper (timer.*) commands and the helper states each one needs.
+TIMER_COMMANDS = {
+  "start": ("idle", "paused", "active"),
+  "pause": ("active",),
+  "cancel": ("active", "paused"),
+  "finish": ("active", "paused"),
+}
+# A voice-set duration for a timer helper, in seconds.
+TIMER_MAX_SECONDS = 24 * 3600
 
 _ENTITY_ID = re.compile(r"[a-z_][a-z0-9_]*\.[a-z0-9_]+\Z")
 _UNAVAILABLE = ("unavailable",)
@@ -323,8 +332,8 @@ ServiceCall = Tuple[str, str, Dict[str, Any]]
 
 
 def plan_turn(item: ScopedEntity, on: bool, state: Optional[str], attributes: Mapping[str, Any]) -> ServiceCall:
-  """Turn an entity on or off; covers and valves open and close, scenes,
-  scripts and buttons run on "on"."""
+  """Turn an entity on or off; covers and valves open and close, timer
+  helpers start and cancel, scenes, scripts and buttons run on "on"."""
   _require_control(item)
   _require_available(item, state)
   domain = item.domain
@@ -334,6 +343,8 @@ def plan_turn(item: ScopedEntity, on: bool, state: Optional[str], attributes: Ma
     if not on:
       raise VoiceRefusal(f"{item.name} can only be activated.")
     return domain, ACTIVATE_SERVICES[domain], data
+  if domain == "timer":
+    return plan_timer(item, state, attributes, command="start" if on else "cancel")
   if domain in ("cover", "valve"):
     bit = COVER_OPEN if on else COVER_CLOSE
     if not features & bit:
@@ -491,12 +502,47 @@ def plan_fan(item: ScopedEntity, state: Optional[str], attributes: Mapping[str, 
   return "fan", "set_percentage", {"entity_id": item.entity_id, "percentage": int(round(_clamp(value, 0, 100)))}
 
 
+def plan_timer(item: ScopedEntity, state: Optional[str], attributes: Mapping[str, Any], *,
+               command: Any, hours: Any = None, minutes: Any = None, seconds: Any = None) -> ServiceCall:
+  """Start, pause, cancel or finish a timer helper; start may set a new
+  duration. Each command needs a helper state it can act on."""
+  _require_control(item)
+  _require_available(item, state)
+  if item.domain != "timer":
+    raise VoiceRefusal(f"{item.name} is not a timer helper.")
+  name = _fold(command)
+  if name not in TIMER_COMMANDS:
+    raise VoiceRefusal("Say start, pause, cancel or finish.")
+  data: Dict[str, Any] = {"entity_id": item.entity_id}
+  parts = [_number(hours, "Hours"), _number(minutes, "Minutes"), _number(seconds, "Seconds")]
+  if any(part is not None for part in parts):
+    if name != "start":
+      raise VoiceRefusal("Only starting a timer takes a duration.")
+    if any(part is not None and part < 0 for part in parts):
+      raise VoiceRefusal("A duration cannot be negative.")
+    hours_value, minutes_value, seconds_value = (part or 0.0 for part in parts)
+    total = int(round(hours_value * 3600 + minutes_value * 60 + seconds_value))
+    if total < 1:
+      raise VoiceRefusal("Say a duration of at least one second.")
+    total = min(total, TIMER_MAX_SECONDS)
+    data["duration"] = f"{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+  if state not in TIMER_COMMANDS[name]:
+    if name == "start":
+      raise VoiceRefusal(f"{item.name} cannot be started now.")
+    raise VoiceRefusal(f"{item.name} is not running." if state == "idle"
+                       else f"{item.name} cannot {name} while {state}.")
+  if name == "start" and state == "active" and "duration" not in data:
+    raise VoiceRefusal(f"{item.name} is already running.")
+  return "timer", name, data
+
+
 # Attributes worth telling; the rest (pictures, internal ids) stays out.
 STATE_ATTRIBUTES = (
   "unit_of_measurement", "device_class", "brightness", "color_mode", "color_temp_kelvin",
   "current_position", "current_temperature", "temperature", "target_temp_high", "target_temp_low",
   "hvac_action", "hvac_modes", "humidity", "current_humidity", "percentage", "preset_mode",
   "media_title", "media_artist", "volume_level", "is_volume_muted", "source", "battery_level",
+  "duration", "remaining", "finishes_at",
 )
 
 

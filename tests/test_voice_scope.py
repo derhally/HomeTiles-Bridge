@@ -241,6 +241,45 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(SCOPE.VoiceRefusal, "no speed"):
             SCOPE.plan_fan(fan, "on", {"supported_features": 48}, percentage=50)
 
+    def test_timer_helper(self):
+        laundry = scoped("Laundry", "timer.laundry")
+        plan = SCOPE.plan_timer
+        self.assertEqual(plan(laundry, "idle", {}, command="start"), ("timer", "start", {"entity_id": "timer.laundry"}))
+        self.assertEqual(plan(laundry, "idle", {}, command="Start", minutes=1.5),
+                         ("timer", "start", {"entity_id": "timer.laundry", "duration": "00:01:30"}))
+        self.assertEqual(plan(laundry, "active", {}, command="start", hours=1, minutes="5", seconds=3)[2]["duration"],
+                         "01:05:03", "A new duration restarts a running timer")
+        self.assertEqual(plan(laundry, "idle", {}, command="start", hours=100)[2]["duration"], "24:00:00", "Clamped")
+        self.assertEqual(plan(laundry, "paused", {}, command="start")[1], "start", "Resumes")
+        self.assertEqual(plan(laundry, "active", {}, command="pause")[1], "pause")
+        self.assertEqual(plan(laundry, "paused", {}, command="cancel")[1], "cancel")
+        self.assertEqual(plan(laundry, "active", {}, command="finish")[1], "finish")
+        self.assertEqual(SCOPE.plan_turn(laundry, True, "idle", {})[:2], ("timer", "start"))
+        self.assertEqual(SCOPE.plan_turn(laundry, False, "active", {})[:2], ("timer", "cancel"))
+        cases = [
+            (laundry, "active", {"command": "start"}, "already running"),
+            (laundry, "idle", {"command": "pause"}, "not running"),
+            (laundry, "paused", {"command": "pause"}, "cannot pause while paused"),
+            (laundry, "idle", {"command": "cancel"}, "not running"),
+            (laundry, "idle", {"command": "restart"}, "Say start"),
+            (laundry, "active", {"command": "pause", "minutes": 5}, "Only starting"),
+            (laundry, "idle", {"command": "start", "minutes": -1}, "negative"),
+            (laundry, "idle", {"command": "start", "seconds": 0.2}, "at least one second"),
+            (laundry, "idle", {"command": "start", "minutes": "nan"}, "must be a number"),
+            (laundry, "unavailable", {"command": "start"}, "unavailable"),
+            (scoped("Laundry", "timer.laundry", control=False), "idle", {"command": "start"}, "only read"),
+            (scoped(), "on", {"command": "start"}, "not a timer helper"),
+        ]
+        for item, state, kwargs, message in cases:
+            with self.subTest(state=state, kwargs=kwargs), self.assertRaisesRegex(SCOPE.VoiceRefusal, message):
+                plan(item, state, {}, **kwargs)
+        with self.assertRaisesRegex(SCOPE.VoiceRefusal, "not running"):
+            SCOPE.plan_turn(laundry, False, "idle", {})
+        scope = SCOPE.scope_from_config({"voice_control_entities": ["timer.laundry"]})
+        self.assertTrue(SCOPE.scoped_entities(scope, [Facts("timer.laundry", "Laundry")])["timer.laundry"].can_control)
+        attributes = {"duration": "0:10:00", "remaining": "0:04:12", "finishes_at": "2026-11-28T22:10:00+00:00"}
+        self.assertEqual(SCOPE.state_summary(laundry, "active", attributes)["attributes"], attributes)
+
     def test_state_and_prompt(self):
         summary = SCOPE.state_summary(scoped(), "on", {"brightness": 128, "friendly_name": "x", "entity_picture": "/a"})
         self.assertEqual(summary, {"name": "Lamp", "entity_id": "light.lamp", "area": "Kids room", "state": "on",
@@ -513,6 +552,23 @@ class ApiWiringTests(unittest.TestCase):
         self.assertFalse(result.data["can_control"])
         self.assertTrue(call(get_state, self.hass, "dev_kids", entity="light.kitchen").error)
         self.assertEqual(self.hass.services.calls, [])
+
+    def test_timer_helper_tool(self):
+        for entity_id, area in (("timer.kids", "kids"), ("timer.kitchen", "kitchen")):
+            name = "Kids timer" if area == "kids" else "Kitchen timer"
+            self.hass._states[entity_id] = State(entity_id, "idle", name)
+            self.hass.registries["entity_registry"].items[entity_id] = RegEntry(
+                area_id=area, device_id=None, labels=set(), aliases=set(), hidden_by=None)
+        tool = self.tool(self.instance("dev_kids"), "timer_helper")
+        result = call(tool, self.hass, "dev_kids", entity="timer.kids", spoken_name="kids timer", command="start",
+                      minutes=10)
+        self.assertTrue(result.data["success"])
+        self.assertTrue(call(tool, self.hass, "dev_kids", entity="timer.kids", spoken_name="kids timer",
+                             command="pause").error, "An idle timer cannot pause")
+        self.assertTrue(call(tool, self.hass, "dev_kids", entity="timer.kitchen", spoken_name="kitchen timer",
+                             command="start").error, "Outside the lists")
+        self.assertEqual(self.hass.services.calls,
+                         [("timer", "start", {"entity_id": "timer.kids", "duration": "00:10:00"})])
 
     def test_start_timer_has_no_end_command(self):
         timer = self.tool(self.instance("dev_kids"), "HassStartTimer")

@@ -302,6 +302,33 @@ class TimerHelperTool(_ScopedTool):
                                   minutes=args.get("minutes"), seconds=args.get("seconds"))
 
 
+class FindDevicesTool(llm.Tool):
+  """Looks up the panel's devices the prompt leaves out, by the user's words;
+  it never returns anything outside the panel's lists."""
+
+  name = f"{TOOL_PREFIX}find_devices"
+  description = ("Find this panel's devices that are not in the device list, by name, area or alias. "
+                 "Returns entity_id, name, area, access and state for the best matches.")
+  parameters = vol.Schema({vol.Required("query", description="The device in the user's words, "
+                                         "for example 'outdoor humidity'."): str})
+
+  def __init__(self) -> None:
+    _annotate(self, read_only=True)
+
+  async def async_call(self, hass: HomeAssistant, tool_input: Any, llm_context: Any) -> Any:
+    args = dict(tool_input.tool_args or {})
+    entities = scoped_for_entry(hass, panel_entry_for_device(hass, llm_context.device_id))
+    found = []
+    for item in scope_rules.find_entities(args.get("query"), entities):
+      state = hass.states.get(item.entity_id)
+      found.append({"entity_id": item.entity_id, "name": item.name, "area": item.area,
+                    "access": "control" if item.can_control else "read",
+                    "state": state.state if state is not None else "unavailable"})
+    if not found:
+      return _result({"devices": [], "error": "No device of this panel matches that."}, error=True)
+    return _result({"devices": found})
+
+
 class GetStateTool(_ScopedTool):
   name = f"{TOOL_PREFIX}get_state"
   description = "Get the current state and details of one device from the list."
@@ -449,9 +476,11 @@ class HomeTilesRoomAPI(llm.API):
       entities = scoped_for_entry(hass, entry)
       states = {entity_id: (state.state if (state := hass.states.get(entity_id)) else None)
                 for entity_id in entities}
-      prompt = scope_rules.build_prompt(entry_device_name(entry), entities, states,
-                                        _device_area_name(hass, llm_context.device_id))
+      area = _device_area_name(hass, llm_context.device_id)
+      prompt = scope_rules.build_prompt(entry_device_name(entry), entities, states, area)
       tools = [GetStateTool()] if entities else []
+      if scope_rules.prompt_devices(entities, states, area)[1]:
+        tools.append(FindDevicesTool())
       if any(item.can_control for item in entities.values()):
         tools += [tool() for tool in CONTROL_TOOLS]
       if llm_context.device_id and _supports_timers(hass, llm_context.device_id):

@@ -291,7 +291,42 @@ class PlanTests(unittest.TestCase):
         self.assertIn("- Outside; sensor.out; -; read; unavailable", prompt)
         self.assertIn("No devices", SCOPE.build_prompt("P", {}, {}))
         many = {f"light.l{i}": scoped(f"L{i}", f"light.l{i}") for i in range(SCOPE.MAX_PROMPT_ENTITIES + 5)}
-        self.assertIn("(5 more devices", SCOPE.build_prompt("P", many, {}))
+        self.assertIn("5 more devices", SCOPE.build_prompt("P", many, {}))
+        self.assertIn("find_devices", SCOPE.build_prompt("P", many, {}))
+        self.assertNotIn("more devices", prompt)
+
+    def test_big_lists_stay_within_the_prompt_budget(self):
+        # Two busy areas: hundreds of camera, lock-slot and switch entities.
+        many = {f"sensor.yard_{i}": scoped(f"Front yard sensor number {i}", f"sensor.yard_{i}", "Front Yard",
+                                           control=False) for i in range(400)}
+        many["sensor.outdoor_temperature"] = SCOPE.ScopedEntity(
+            entity_id="sensor.outdoor_temperature", name="Outdoor Temperature", area="Front Yard", named=True)
+        many["light.desk"] = scoped("Desk Lights", "light.desk", "Office")
+        lines, left_out = SCOPE.prompt_devices(many, {}, "Office")
+        self.assertLessEqual(len(lines), SCOPE.MAX_PROMPT_ENTITIES)
+        self.assertLessEqual(sum(len(line) + 1 for line in lines), SCOPE.MAX_PROMPT_CHARS)
+        self.assertEqual(len(lines) + left_out, len(many))
+        self.assertIn("sensor.outdoor_temperature", lines[0], "Devices picked one by one come first")
+        self.assertIn("light.desk", lines[1], "Then the panel's own area")
+        prompt = SCOPE.build_prompt("Office panel", many, {}, "Office")
+        self.assertLess(len(prompt), SCOPE.MAX_PROMPT_CHARS + 1500)
+
+    def test_find_entities_only_searches_the_lists(self):
+        entities = {
+            "sensor.outdoor_humidity": scoped("Outdoor Humidity", "sensor.outdoor_humidity", "Front Yard",
+                                              control=False, aliases=("Outside Humidity",)),
+            "sensor.outdoor_temperature": scoped("Outdoor Temperature", "sensor.outdoor_temperature", "Front Yard",
+                                                 control=False),
+            "light.desk": scoped("Desk Lights", "light.desk", "Office"),
+        }
+        found = SCOPE.find_entities("what is the outdoor humidity", entities)
+        self.assertEqual(found[0].entity_id, "sensor.outdoor_humidity")
+        self.assertEqual(SCOPE.find_entities("outside humidity", entities)[0].entity_id, "sensor.outdoor_humidity")
+        self.assertEqual({item.entity_id for item in SCOPE.find_entities("front yard", entities)},
+                         {"sensor.outdoor_humidity", "sensor.outdoor_temperature"})
+        self.assertEqual(SCOPE.find_entities("kitchen", entities), [])
+        self.assertEqual(SCOPE.find_entities("", entities), [])
+        self.assertLessEqual(len(SCOPE.find_entities("front yard", entities, limit=1)), 1)
 
 
 # ---------------------------------------------------------------------------
@@ -582,6 +617,26 @@ class ApiWiringTests(unittest.TestCase):
         self.assertTrue(call(turn_on, self.hass, "dev_other", entity="light.kids").error)
         self.assertTrue(call(turn_on, self.hass, None, entity="light.kids").error)
         self.assertEqual(len(self.hass.services.calls), 1)
+
+    def test_find_devices_only_when_the_list_is_cut(self):
+        names = {tool.name for tool in self.instance("dev_kids").tools}
+        self.assertNotIn("tab5_lvgl__find_devices", names, "A short list needs no lookup tool")
+        rules = self.api_module.scope_rules
+        saved = rules.MAX_PROMPT_ENTITIES
+        rules.MAX_PROMPT_ENTITIES = 1
+        try:
+            kids = self.instance("dev_kids")
+        finally:
+            rules.MAX_PROMPT_ENTITIES = saved
+        self.assertIn("1 more devices", kids.api_prompt)
+        find = self.tool(kids, "find_devices")
+        result = call(find, self.hass, "dev_kids", query="outside temperature")
+        self.assertEqual([item["entity_id"] for item in result.data["devices"]], ["sensor.outside"])
+        self.assertEqual(result.data["devices"][0]["access"], "read")
+        found = call(find, self.hass, "dev_kids", query="kitchen light").data["devices"]
+        self.assertNotIn("light.kitchen", [item["entity_id"] for item in found], "Never a device outside the lists")
+        self.assertTrue(call(find, self.hass, "dev_kids", query="kitchen").error)
+        self.assertTrue(call(find, self.hass, "dev_other", query="kids light").error, "Another panel's lists")
 
     def test_lists_are_read_again_on_every_call(self):
         turn_on = self.tool(self.instance("dev_kids"), "turn_on")

@@ -134,7 +134,7 @@ Home Assistant decides with one exposure list which entities Assist may reach, f
 3. Make an Assist pipeline with that agent and **Prefer handling commands locally** switched off; Home Assistant's own command handling can reach every exposed entity.
 4. Pick that pipeline in the display's **Assistant** select.
 
-The API knows which display speaks and checks every request against that display's lists before it calls a fixed set of services (on/off, light brightness and color, cover position, thermostat, media, fan speed, scenes, scripts and buttons). Timers keep working on the display that started them, and a display sees and changes only its own timers; a timer cannot carry a command to run when it ends. A request that does not come from a display, such as typed chat, gets no devices.
+The API knows which display speaks and checks every request against that display's lists before it calls a fixed set of services (on/off, light brightness and color, cover position, thermostat, media, fan speed, timer helpers, scenes, scripts and buttons). Timers keep working on the display that started them, and a display sees and changes only its own timers; a timer cannot carry a command to run when it ends. A request that does not come from a display, such as typed chat, gets no devices.
 
 ## MQTT Topics
 

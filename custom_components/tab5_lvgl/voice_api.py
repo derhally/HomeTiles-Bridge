@@ -207,7 +207,7 @@ def _schema(extra: Dict[Any, Any] | None = None) -> Any:
 
 class TurnOnTool(_ScopedTool):
   name = f"{TOOL_PREFIX}turn_on"
-  description = ("Turn a device on. Opens covers and valves; activates scenes and scripts; presses buttons.")
+  description = ("Turn a device on. Opens covers and valves; activates scenes and scripts; presses buttons; starts timer helpers.")
   parameters = _schema()
 
   def plan(self, item, value, attributes, args):
@@ -216,7 +216,7 @@ class TurnOnTool(_ScopedTool):
 
 class TurnOffTool(_ScopedTool):
   name = f"{TOOL_PREFIX}turn_off"
-  description = "Turn a device off. Closes covers and valves."
+  description = "Turn a device off. Closes covers and valves; cancels timer helpers."
   parameters = _schema()
 
   def plan(self, item, value, attributes, args):
@@ -286,6 +286,22 @@ class FanSpeedTool(_ScopedTool):
     return scope_rules.plan_fan(item, value, attributes, percentage=args.get("percentage"))
 
 
+class TimerHelperTool(_ScopedTool):
+  name = f"{TOOL_PREFIX}timer_helper"
+  description = ("Start, pause, cancel or finish a timer helper (timer.*) from the device list; start may set a "
+                 "duration. For a new countdown on this panel, use the HassStartTimer tool instead.")
+  parameters = _schema({
+    vol.Required("command"): vol.In(list(scope_rules.TIMER_COMMANDS)),
+    vol.Optional("hours"): vol.Coerce(float),
+    vol.Optional("minutes"): vol.Coerce(float),
+    vol.Optional("seconds"): vol.Coerce(float),
+  })
+
+  def plan(self, item, value, attributes, args):
+    return scope_rules.plan_timer(item, value, attributes, command=args.get("command"), hours=args.get("hours"),
+                                  minutes=args.get("minutes"), seconds=args.get("seconds"))
+
+
 class GetStateTool(_ScopedTool):
   name = f"{TOOL_PREFIX}get_state"
   description = "Get the current state and details of one device from the list."
@@ -293,7 +309,8 @@ class GetStateTool(_ScopedTool):
   read_only = True
 
 
-CONTROL_TOOLS = (TurnOnTool, TurnOffTool, SetLightTool, SetPositionTool, SetClimateTool, MediaTool, FanSpeedTool)
+CONTROL_TOOLS = (TurnOnTool, TurnOffTool, SetLightTool, SetPositionTool, SetClimateTool, MediaTool, FanSpeedTool,
+                 TimerHelperTool)
 
 
 class _TimerTool(llm.IntentTool):

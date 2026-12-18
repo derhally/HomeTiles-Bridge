@@ -300,7 +300,8 @@
           "phosphor": "Fosfor",
           "light_disc": "Ljusskiva",
           "lens": "Lins",
-          "iris": "Iris"
+          "iris": "Iris",
+          "card": "Kort"
         }
       },
       "timer_sound": {

@@ -188,7 +188,7 @@ def _wake_word_list(value: Any, limit: int = WAKE_WORDS_MAX) -> list[str] | None
 
 
 # Built-in styles plus the screen files a panel lists (assist_screens.py).
-SCREEN_STYLES_MAX = 9 + 16
+SCREEN_STYLES_MAX = 10 + 16
 SCREEN_ERROR_MAX_CHARS = 96
 
 

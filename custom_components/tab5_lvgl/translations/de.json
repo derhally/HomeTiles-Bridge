@@ -300,7 +300,8 @@
           "phosphor": "Phosphor",
           "light_disc": "Lichtscheibe",
           "lens": "Linse",
-          "iris": "Iris"
+          "iris": "Iris",
+          "card": "Karte"
         }
       },
       "timer_sound": {

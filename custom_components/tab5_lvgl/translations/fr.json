@@ -300,7 +300,8 @@
           "phosphor": "Phosphore",
           "light_disc": "Disque de lumi\u00e8re",
           "lens": "Lentille",
-          "iris": "Iris"
+          "iris": "Iris",
+          "card": "Carte"
         }
       },
       "timer_sound": {

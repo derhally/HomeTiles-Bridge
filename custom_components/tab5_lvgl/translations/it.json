@@ -367,7 +367,8 @@
           "phosphor": "Fosforo",
           "light_disc": "Disco di luce",
           "lens": "Lente",
-          "iris": "Iride"
+          "iris": "Iride",
+          "card": "Scheda"
         }
       },
       "timer_sound": {

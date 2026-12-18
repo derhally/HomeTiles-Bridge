@@ -42,7 +42,7 @@ CATALOG_VERSION = 1
 # The panel's built-in styles (firmware assist_contract.h kScreenStyleIds):
 # a file cannot take their ids.
 BUILT_IN_STYLES = ("atom", "reactor", "dot_halo", "voice_pills", "sentinel",
-                   "phosphor", "light_disc", "lens", "iris")
+                   "phosphor", "light_disc", "lens", "iris", "card")
 _ID = re.compile(r"[a-z0-9_]{1,32}")
 
 

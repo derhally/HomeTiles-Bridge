@@ -460,7 +460,7 @@ class ScreenStyleTest(unittest.IsolatedAsyncioTestCase):
 
     # The firmware's catalog (src/audio/assist_contract.h kScreenStyleIds).
     STYLES = ["atom", "reactor", "dot_halo", "voice_pills", "sentinel", "phosphor", "light_disc",
-              "lens", "iris"]
+              "lens", "iris", "card"]
 
     def status(self, **fields):
         payload = {"v": 1, "state": "idle", "screen_style": "reactor",

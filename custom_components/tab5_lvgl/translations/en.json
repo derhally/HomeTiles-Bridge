@@ -333,7 +333,8 @@
           "phosphor": "Phosphor",
           "light_disc": "Light Disc",
           "lens": "Lens",
-          "iris": "Iris"
+          "iris": "Iris",
+          "card": "Card"
         }
       },
       "timer_sound": {

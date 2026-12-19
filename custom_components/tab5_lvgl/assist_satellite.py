@@ -36,6 +36,7 @@ import asyncio
 import contextlib
 import logging
 from time import monotonic
+from urllib.parse import urlsplit
 
 from homeassistant.components.assist_pipeline import (
     PipelineEvent,
@@ -116,6 +117,13 @@ ANNOUNCE_STREAM_START_TIMEOUT_S = 35.0
 # A started file that never reports its end fails after this long, so a lost
 # status never blocks the automation that announced.
 ANNOUNCE_FINISH_TIMEOUT_S = 300.0
+# A file only media players play ends after its own length; the Bridge reads
+# at most this much of it to find that length.
+ANNOUNCE_LENGTH_MAX_BYTES = 4 * 1024 * 1024
+ANNOUNCE_LENGTH_FETCH_TIMEOUT_S = 10.0
+# Announcement plays given up on (timed out, cancelled): the panel's stop
+# has no id, so the Bridge stops one only once the panel names it.
+_MAX_ABANDONED_PLAYS = 8
 # Home Assistant converts the answer for the panel's decoder (mp3 or wav).
 _TTS_OPTIONS = {"preferred_format": "mp3"}
 
@@ -208,6 +216,10 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
         # Announcements in progress (chime, message and the wait between):
         # wake words and tap to talk wait for them.
         self._announcing = 0
+        self._abandoned_plays: list[str] = []
+        # The speaker status' clip and whether it plays (for _abandon_play).
+        self._speaker_status_id: str | None = None
+        self._speaker_playing = False
         self._warnings = RateLimitedWarnings(_WARNING_INTERVAL_S)
         self._subscriptions = []
         self._attr_available = True
@@ -355,8 +367,14 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
             if status is None:
                 return
             self._speaker_streams = status["stream"]
+            self._speaker_status_id = status["id"]
+            self._speaker_playing = status["state"] != "idle"
             for request_id, waiter in self._play_waiters.items():
                 waiter.update(request_id, status)
+            if status["id"] in self._abandoned_plays and status["state"] != "idle":
+                # A play the announcement already gave up on started late.
+                self._abandoned_plays.remove(status["id"])
+                self.hass.async_create_task(self._async_stop_speaker())
             if status["state"] != "idle":
                 return
             if self._tts_request_id is not None and status["id"] == self._tts_request_id:
@@ -528,9 +546,10 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
 
         They play where the Audio page's Assist answers play (sound_targets
         "assist"), and the lowering speakers go down meanwhile like for an
-        answer.
+        answer. The panel's speaker works without its microphone, so only an
+        offline panel refuses it.
         """
-        if not self.available:
+        if self._panel_online is False:
             raise HomeAssistantError(translation_domain=DOMAIN,
                                      translation_key="announcement_unavailable")
         files = [(url, None) for url in (announcement.preannounce_media_id,) if url]
@@ -556,10 +575,13 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
                 else:
                     await self._async_play_on_players_and_wait(players, url, message)
         finally:
-            self._announcing -= 1
-            restore = getattr(bridge, "async_restore_speakers", None)
-            if restore is not None:
-                await restore("announce")
+            try:
+                restore = getattr(bridge, "async_restore_speakers", None)
+                if restore is not None:
+                    await restore("announce")
+            finally:
+                # Wake words and tap to talk wait until the music is back.
+                self._announcing -= 1
 
     async def async_start_conversation(
         self, start_announcement: AssistSatelliteAnnouncement
@@ -583,20 +605,77 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
     async def _async_play_on_players_and_wait(self, players, url: str,
                                               announcement: AssistSatelliteAnnouncement | None) -> None:
         """Only media players play it: they report no end, so it ends after
-        its own length (sound_targets.audio_seconds) and their start."""
-        self._play_on_players(players, url)
-        seconds = DEFAULT_ANSWER_SECONDS
+        its own length (sound_targets.audio_seconds) and their start. Fails
+        when none of them took it (unavailable, level 0, a failed call)."""
+        self._drop_pending_answer()
+        bridge = self._bridge()
+        played = False
+        for target in players:
+            if await bridge.async_play_on_speaker(target.entity, url, speaker_level(target.volume)):
+                played = True
+        if not played:
+            raise HomeAssistantError(translation_domain=DOMAIN,
+                                     translation_key="announcement_no_speaker")
+        seconds = await self._async_file_seconds(url, announcement)
+        await asyncio.sleep(seconds + ANSWER_START_S)
+
+    async def _async_file_seconds(self, url: str,
+                                  announcement: AssistSatelliteAnnouncement | None) -> float:
+        """How long a file plays: Home Assistant's own TTS audio, else the
+        file itself (read up to ANNOUNCE_LENGTH_MAX_BYTES), else a guess."""
         media_id = getattr(announcement, "original_media_id", None) if announcement else None
-        if media_id and getattr(announcement, "media_id_source", None) == "tts":
-            try:
+        try:
+            if media_id and getattr(announcement, "media_id_source", None) == "tts":
                 from homeassistant.components import tts  # noqa: PLC0415 - loaded with Assist
 
                 extension, audio = await asyncio.wait_for(
                     tts.async_get_media_source_audio(self.hass, media_id), ANSWER_AUDIO_TIMEOUT_S)
-                seconds = await self.hass.async_add_executor_job(audio_seconds, extension, audio)
-            except Exception as err:  # noqa: BLE001 - the guess still ends it
-                _LOGGER.debug("HomeTiles announcement length for %s unknown: %s", self._base, err)
-        await asyncio.sleep(seconds + ANSWER_START_S)
+            else:
+                from homeassistant.helpers.aiohttp_client import (  # noqa: PLC0415
+                    async_get_clientsession,
+                )
+
+                session = async_get_clientsession(self.hass)
+                async with asyncio.timeout(ANNOUNCE_LENGTH_FETCH_TIMEOUT_S):
+                    async with session.get(url) as response:
+                        response.raise_for_status()
+                        audio = await response.content.read(ANNOUNCE_LENGTH_MAX_BYTES + 1)
+                if len(audio) > ANNOUNCE_LENGTH_MAX_BYTES:
+                    raise ValueError("file too large to measure")
+                extension = urlsplit(url).path.rsplit(".", 1)[-1] if "." in urlsplit(url).path else ""
+            return await self.hass.async_add_executor_job(audio_seconds, extension, audio)
+        except Exception as err:  # noqa: BLE001 - the guess still ends it
+            _LOGGER.debug("HomeTiles announcement length for %s unknown: %s", self._base, err)
+            return DEFAULT_ANSWER_SECONDS
+
+    @callback
+    def _drop_pending_answer(self) -> None:
+        """A spoken answer that an announcement replaces reports no end;
+        Home Assistant shows the announcement's state meanwhile."""
+        if self._tts_request_id is None:
+            return
+        self._tts_request_id = None
+        self._tts_started = False
+        self._cancel_tts_timer()
+        self._end_view()
+
+    async def _async_stop_speaker(self) -> None:
+        try:
+            await speaker.async_publish_audio_command(
+                self.hass, self._bridge(), self._paired, self._base,
+                speaker.build_stop_command(), mqtt.async_publish)
+        except Exception as err:  # noqa: BLE001 - nothing more to do
+            _LOGGER.debug("HomeTiles announcement stop for %s failed: %s", self._base, err)
+
+    def _abandon_play(self, request_id: str) -> None:
+        """Stop a play the announcement gives up on: now when the panel
+        plays it, else once it names it (stop has no id, so a newer clip that
+        replaced it is never stopped)."""
+        if self._speaker_status_id == request_id and self._speaker_playing:
+            self.hass.async_create_task(self._async_stop_speaker())
+            return
+        self._abandoned_plays.append(request_id)
+        del self._abandoned_plays[:-_MAX_ABANDONED_PLAYS]
 
     async def _async_play_and_wait(self, url: str) -> None:
         error = speaker.playable_url_error(url, https_allowed=True)
@@ -616,17 +695,12 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
             except ValueError as err:
                 _LOGGER.debug("HomeTiles announcement for %s without the Bridge stream: %s",
                               self._base, err)
-        if self._tts_request_id is not None:
-            # The play replaces a spoken answer, which then reports no end;
-            # Home Assistant shows the announcement's state meanwhile.
-            self._tts_request_id = None
-            self._tts_started = False
-            self._cancel_tts_timer()
-            self._end_view()
         request_id = speaker.new_request_id()
         loop = asyncio.get_running_loop()
         waiter = _PlayWaiter(loop.create_future(), loop.create_future())
         self._play_waiters[request_id] = waiter
+        sent = False
+        finished = False
         try:
             try:
                 sent = await speaker.async_publish_audio_command(
@@ -639,6 +713,7 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
             if not sent:
                 raise HomeAssistantError(translation_domain=DOMAIN,
                                          translation_key="announcement_not_sent")
+            self._drop_pending_answer()
             # Either the panel names the file (or reports it failed) soon,
             # or the play was lost or replaced: fail instead of returning as
             # if it played, so start_conversation never listens after it.
@@ -651,12 +726,16 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
                                                ANNOUNCE_FINISH_TIMEOUT_S)
             except TimeoutError:
                 self._announce_timed_out("finish")
+            finished = True
             if error is not None:
                 raise HomeAssistantError(translation_domain=DOMAIN,
                                          translation_key="announcement_not_played",
                                          translation_placeholders={"error": error})
         finally:
             self._play_waiters.pop(request_id, None)
+            if sent and not finished:
+                # Timed out or cancelled: never leave it playing.
+                self._abandon_play(request_id)
 
     def _announce_timed_out(self, stage: str) -> None:
         if self._warnings.allow(f"announce_timeout_{stage}", monotonic()):
@@ -700,6 +779,14 @@ class HomeTilesAssistSatellite(PanelTimersMixin, AssistSatelliteEntity):
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        # A run cancelled before its first step (started with eager=False)
+        # never reached its own stop.
+        session = self._session
+        if session is not None and not session.stop_sent:
+            session.stop_sent = True
+            session.finish()
+            self._session = None
+            await self._async_publish_stop(session.session_id)
 
     def _run_active(self) -> bool:
         task = self._run_task

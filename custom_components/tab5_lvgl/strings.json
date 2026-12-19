@@ -487,6 +487,18 @@
     "announcement_not_played": {
       "message": "The display could not play the announcement ({error})."
     },
+    "announcement_unavailable": {
+      "message": "The display cannot play the announcement: the display is offline or its speaker is not available."
+    },
+    "announcement_no_speaker": {
+      "message": "No speaker plays the announcement: turn on the display's speaker or a speaker for Assist answers on the display's Audio page."
+    },
+    "announcement_timeout": {
+      "message": "The display did not report playing the announcement in time."
+    },
+    "assist_announcing": {
+      "message": "The display is playing an announcement. Try again once it has finished."
+    },
     "view_unavailable": {
       "message": "The display is offline or its view catalog is not ready."
     },

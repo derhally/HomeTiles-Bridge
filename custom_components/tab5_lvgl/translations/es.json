@@ -495,6 +495,18 @@
     },
     "announcement_not_played": {
       "message": "La pantalla no pudo reproducir el anuncio ({error})."
+    },
+    "announcement_unavailable": {
+      "message": "La pantalla no puede reproducir el anuncio: la pantalla está desconectada o su altavoz no está disponible."
+    },
+    "announcement_no_speaker": {
+      "message": "Ningún altavoz reproduce el anuncio: activa el altavoz de la pantalla o un altavoz para las respuestas de Assist en la página Audio de la pantalla."
+    },
+    "announcement_timeout": {
+      "message": "La pantalla no informó a tiempo de que reproducía el anuncio."
+    },
+    "assist_announcing": {
+      "message": "La pantalla está reproduciendo un anuncio. Inténtalo de nuevo cuando termine."
     }
   }
 }

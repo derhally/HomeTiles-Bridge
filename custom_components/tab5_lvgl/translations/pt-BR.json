@@ -495,6 +495,18 @@
     },
     "announcement_not_played": {
       "message": "A tela não conseguiu reproduzir o anúncio ({error})."
+    },
+    "announcement_unavailable": {
+      "message": "A tela não pode reproduzir o anúncio: a tela está offline ou o alto-falante dela não está disponível."
+    },
+    "announcement_no_speaker": {
+      "message": "Nenhum alto-falante reproduz o anúncio: ative o alto-falante da tela ou um alto-falante para as respostas do Assist na página Áudio da tela."
+    },
+    "announcement_timeout": {
+      "message": "A tela não informou a tempo que estava reproduzindo o anúncio."
+    },
+    "assist_announcing": {
+      "message": "A tela está reproduzindo um anúncio. Tente novamente quando ele terminar."
     }
   }
 }

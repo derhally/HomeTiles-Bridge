@@ -495,6 +495,18 @@
     },
     "announcement_not_played": {
       "message": "Skärmen kunde inte spela upp meddelandet ({error})."
+    },
+    "announcement_unavailable": {
+      "message": "Skärmen kan inte spela upp meddelandet: skärmen är offline eller dess högtalare är inte tillgänglig."
+    },
+    "announcement_no_speaker": {
+      "message": "Ingen högtalare spelar upp meddelandet: slå på skärmens högtalare eller en högtalare för Assist-svar på skärmens ljudsida."
+    },
+    "announcement_timeout": {
+      "message": "Skärmen rapporterade inte i tid att den spelade upp meddelandet."
+    },
+    "assist_announcing": {
+      "message": "Skärmen spelar upp ett meddelande. Försök igen när det är klart."
     }
   }
 }

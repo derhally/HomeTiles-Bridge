@@ -487,6 +487,18 @@
     "announcement_not_played": {
       "message": "Das Display konnte die Durchsage nicht abspielen ({error})."
     },
+    "announcement_unavailable": {
+      "message": "Das Display kann die Durchsage nicht abspielen: Das Display ist offline oder sein Lautsprecher ist nicht verf\u00fcgbar."
+    },
+    "announcement_no_speaker": {
+      "message": "Kein Lautsprecher spielt die Durchsage: Schalte auf der Audio-Seite des Displays seinen Lautsprecher oder einen Lautsprecher f\u00fcr Assist-Antworten ein."
+    },
+    "announcement_timeout": {
+      "message": "Das Display hat das Abspielen der Durchsage nicht rechtzeitig gemeldet."
+    },
+    "assist_announcing": {
+      "message": "Das Display spielt gerade eine Durchsage. Versuche es erneut, wenn sie beendet ist."
+    },
     "view_unavailable": {
       "message": "Das Display ist offline oder seine Ansichtsliste ist noch nicht bereit."
     },

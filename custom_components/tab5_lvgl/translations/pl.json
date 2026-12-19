@@ -495,6 +495,18 @@
     },
     "announcement_not_played": {
       "message": "Wy\u015bwietlacz nie m\u00f3g\u0142 odtworzy\u0107 komunikatu ({error})."
+    },
+    "announcement_unavailable": {
+      "message": "Wy\u015bwietlacz nie mo\u017ce odtworzy\u0107 komunikatu: wy\u015bwietlacz jest offline lub jego g\u0142o\u015bnik jest niedost\u0119pny."
+    },
+    "announcement_no_speaker": {
+      "message": "\u017baden g\u0142o\u015bnik nie odtwarza komunikatu: w\u0142\u0105cz g\u0142o\u015bnik wy\u015bwietlacza lub g\u0142o\u015bnik dla odpowiedzi Assist na stronie Audio wy\u015bwietlacza."
+    },
+    "announcement_timeout": {
+      "message": "Wy\u015bwietlacz nie zg\u0142osi\u0142 na czas odtwarzania komunikatu."
+    },
+    "assist_announcing": {
+      "message": "Wy\u015bwietlacz odtwarza komunikat. Spr\u00f3buj ponownie, gdy si\u0119 sko\u0144czy."
     }
   }
 }

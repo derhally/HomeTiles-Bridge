@@ -495,6 +495,18 @@
     },
     "announcement_not_played": {
       "message": "Het scherm kon de mededeling niet afspelen ({error})."
+    },
+    "announcement_unavailable": {
+      "message": "Het scherm kan de mededeling niet afspelen: het scherm is offline of de luidspreker is niet beschikbaar."
+    },
+    "announcement_no_speaker": {
+      "message": "Geen luidspreker speelt de mededeling af: zet op de Audio-pagina van het scherm de luidspreker van het scherm of een luidspreker voor Assist-antwoorden aan."
+    },
+    "announcement_timeout": {
+      "message": "Het scherm heeft het afspelen van de mededeling niet op tijd gemeld."
+    },
+    "assist_announcing": {
+      "message": "Het scherm speelt een mededeling af. Probeer het opnieuw als die klaar is."
     }
   }
 }

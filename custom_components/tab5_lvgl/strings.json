@@ -488,7 +488,7 @@
       "message": "The display could not play the announcement ({error})."
     },
     "announcement_unavailable": {
-      "message": "The display cannot play the announcement: the display is offline or its speaker is not available."
+      "message": "The display cannot play the announcement: the display is offline."
     },
     "announcement_no_speaker": {
       "message": "No speaker plays the announcement: turn on the display's speaker or a speaker for Assist answers on the display's Audio page."

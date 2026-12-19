@@ -497,7 +497,7 @@
       "message": "L\u2019\u00e9cran n\u2019a pas pu lire l\u2019annonce ({error})."
     },
     "announcement_unavailable": {
-      "message": "L\u2019\u00e9cran ne peut pas lire l\u2019annonce : l\u2019\u00e9cran est hors ligne ou son haut-parleur n\u2019est pas disponible."
+      "message": "L\u2019\u00e9cran ne peut pas lire l\u2019annonce : l\u2019\u00e9cran est hors ligne."
     },
     "announcement_no_speaker": {
       "message": "Aucun haut-parleur ne lit l\u2019annonce : activez le haut-parleur de l\u2019\u00e9cran ou un haut-parleur pour les r\u00e9ponses d\u2019Assist sur la page Audio de l\u2019\u00e9cran."

@@ -488,7 +488,7 @@
       "message": "Das Display konnte die Durchsage nicht abspielen ({error})."
     },
     "announcement_unavailable": {
-      "message": "Das Display kann die Durchsage nicht abspielen: Das Display ist offline oder sein Lautsprecher ist nicht verf\u00fcgbar."
+      "message": "Das Display kann die Durchsage nicht abspielen: Das Display ist offline."
     },
     "announcement_no_speaker": {
       "message": "Kein Lautsprecher spielt die Durchsage: Schalte auf der Audio-Seite des Displays seinen Lautsprecher oder einen Lautsprecher f\u00fcr Assist-Antworten ein."

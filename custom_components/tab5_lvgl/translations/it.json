@@ -497,7 +497,7 @@
       "message": "Il display non è riuscito a riprodurre l’annuncio ({error})."
     },
     "announcement_unavailable": {
-      "message": "Il display non può riprodurre l’annuncio: il display è offline o il suo altoparlante non è disponibile."
+      "message": "Il display non può riprodurre l’annuncio: il display è offline."
     },
     "announcement_no_speaker": {
       "message": "Nessun altoparlante riproduce l’annuncio: attiva l’altoparlante del display o un altoparlante per le risposte di Assist nella pagina Audio del display."

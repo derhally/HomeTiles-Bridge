@@ -108,7 +108,9 @@ def load_platforms(fake_mqtt):
         "homeassistant", "homeassistant.components", "homeassistant.components.event",
         "homeassistant.components.light", "homeassistant.components.number", "homeassistant.components.sensor",
         "homeassistant.config_entries", "homeassistant.core", "homeassistant.helpers",
-        "homeassistant.helpers.device_registry", "homeassistant.helpers.entity")}
+        "homeassistant.helpers.device_registry", "homeassistant.helpers.entity",
+        # The fork's diagnostic sensors (battery, MAC, memory) in sensor.py.
+        "homeassistant.const", "homeassistant.util")}
     light = modules["homeassistant.components.light"]
     light.LightEntity = FakeLight
     light.ColorMode = types.SimpleNamespace(RGB="rgb", BRIGHTNESS="brightness")
@@ -122,6 +124,16 @@ def load_platforms(fake_mqtt):
     sensor.SensorDeviceClass = types.SimpleNamespace(TEMPERATURE="temperature", HUMIDITY="humidity", BATTERY="battery")
     sensor.SensorStateClass = types.SimpleNamespace(MEASUREMENT="measurement")
     modules["homeassistant.helpers.entity"].EntityCategory = types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic")
+    const = modules["homeassistant.const"]
+    const.EntityCategory = modules["homeassistant.helpers.entity"].EntityCategory
+    const.SIGNAL_STRENGTH_DECIBELS_MILLIWATT = "dBm"
+    const.UnitOfElectricPotential = types.SimpleNamespace(VOLT="V")
+    const.UnitOfInformation = types.SimpleNamespace(KIBIBYTES="KiB")
+    const.UnitOfTemperature = types.SimpleNamespace(CELSIUS="°C")
+    sensor.SensorDeviceClass = types.SimpleNamespace(
+        **vars(sensor.SensorDeviceClass), VOLTAGE="voltage", DATA_SIZE="data_size", ENUM="enum",
+        SIGNAL_STRENGTH="signal_strength", TIMESTAMP="timestamp")
+    modules["homeassistant.util"].dt = types.SimpleNamespace(utcnow=lambda: None)
     modules["homeassistant.components"].mqtt = fake_mqtt
     event = modules["homeassistant.components.event"]
     event.EventEntity = FakeEvent

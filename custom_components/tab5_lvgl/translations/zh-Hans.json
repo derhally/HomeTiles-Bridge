@@ -128,6 +128,7 @@
           "entities": "实体配置（所有显示屏）",
           "access_codes": "门锁和警报面板密码（所有显示屏）",
           "energy": "能源仪表盘（所有显示屏）",
+          "voice": "语音访问（此面板）",
           "security": "安全：{security}"
         }
       },
@@ -188,6 +189,18 @@
           "energy_electricity": "电力",
           "energy_gas": "燃气",
           "energy_water": "用水"
+        }
+      },
+      "voice": {
+        "title": "语音访问",
+        "description": "此面板的语音助手可通过 LLM API“HomeTiles room control”使用哪些内容。请在对话代理中只勾选该 API，在关闭“优先在本地处理命令”的管道中使用它，并为此面板选择该管道。未选择任何内容表示没有设备。门锁和警报面板只能读取。",
+        "data": {
+          "voice_control_areas": "可控制：区域",
+          "voice_control_labels": "可控制：标签",
+          "voice_control_entities": "可控制：实体",
+          "voice_read_areas": "可读取：区域",
+          "voice_read_labels": "可读取：标签",
+          "voice_read_entities": "可读取：实体"
         }
       },
       "security": {
@@ -338,6 +351,21 @@
           "relaxed": "宽松"
         }
       },
+      "assist_screen_style": {
+        "name": "助手画面",
+        "state": {
+          "atom": "原子",
+          "reactor": "反应堆",
+          "dot_halo": "点状光环",
+          "voice_pills": "语音胶囊",
+          "sentinel": "哨兵",
+          "phosphor": "荧光",
+          "light_disc": "光盘",
+          "lens": "镜头",
+          "iris": "虹膜",
+          "card": "卡片"
+        }
+      },
       "timer_sound": {
         "name": "定时器声音",
         "state": {
@@ -463,6 +491,54 @@
       },
       "external_temperature": {
         "name": "外部温度"
+      },
+      "battery_voltage": {
+        "name": "电池电压"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi 信号"
+      },
+      "last_restart": {
+        "name": "上次重启"
+      },
+      "reset_reason": {
+        "name": "重启原因",
+        "state": {
+          "power_on": "通电",
+          "external": "外部复位",
+          "software": "软件重启",
+          "panic": "崩溃",
+          "interrupt_watchdog": "中断看门狗",
+          "task_watchdog": "任务看门狗",
+          "other_watchdog": "其他看门狗",
+          "deep_sleep": "从深度睡眠唤醒",
+          "brownout": "欠压",
+          "sdio": "SDIO 复位",
+          "usb": "USB 复位",
+          "jtag": "JTAG 复位",
+          "efuse": "eFuse 错误",
+          "power_glitch": "电源毛刺",
+          "cpu_lockup": "CPU 锁死",
+          "unknown": "未知"
+        }
+      },
+      "free_internal_memory": {
+        "name": "可用内部 RAM"
+      },
+      "free_psram": {
+        "name": "可用 PSRAM"
+      },
+      "chip_temperature": {
+        "name": "芯片温度"
+      },
+      "ip_address": {
+        "name": "IP 地址"
+      },
+      "firmware_version": {
+        "name": "固件版本"
+      },
+      "mac_address": {
+        "name": "MAC 地址"
       }
     },
     "assist_satellite": {
@@ -503,6 +579,24 @@
     },
     "assist_not_connected": {
       "message": "无法访问显示屏的麦克风：加密连接尚未就绪。"
+    },
+    "announcement_not_sent": {
+      "message": "公告无法送达面板：面板离线或加密连接尚未就绪。"
+    },
+    "announcement_not_played": {
+      "message": "面板无法播放公告（{error}）。"
+    },
+    "announcement_unavailable": {
+      "message": "面板无法播放公告：面板离线。"
+    },
+    "announcement_no_speaker": {
+      "message": "没有扬声器播放公告：请在面板的“音频”页面上打开面板的扬声器或用于助手回答的扬声器。"
+    },
+    "announcement_timeout": {
+      "message": "面板未能及时报告已播放公告。"
+    },
+    "assist_announcing": {
+      "message": "面板正在播放公告。请在播放结束后重试。"
     },
     "view_unavailable": {
       "message": "显示屏离线或其视图目录尚未就绪。"

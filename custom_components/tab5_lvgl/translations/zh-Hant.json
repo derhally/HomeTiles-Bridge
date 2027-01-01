@@ -128,6 +128,7 @@
           "entities": "實體設定（所有顯示器）",
           "access_codes": "門鎖與警報面板密碼（所有顯示器）",
           "energy": "能源儀表板（所有顯示器）",
+          "voice": "語音存取（此面板）",
           "security": "安全性：{security}"
         }
       },
@@ -188,6 +189,18 @@
           "energy_electricity": "電力",
           "energy_gas": "燃氣",
           "energy_water": "用水"
+        }
+      },
+      "voice": {
+        "title": "語音存取",
+        "description": "此面板的語音助理可透過 LLM API「HomeTiles room control」使用哪些內容。請在對話代理中只勾選該 API，在關閉「優先在本機處理指令」的管線中使用它，並為此面板選擇該管線。未選擇任何內容表示沒有裝置。門鎖和警報面板只能讀取。",
+        "data": {
+          "voice_control_areas": "可控制：區域",
+          "voice_control_labels": "可控制：標籤",
+          "voice_control_entities": "可控制：實體",
+          "voice_read_areas": "可讀取：區域",
+          "voice_read_labels": "可讀取：標籤",
+          "voice_read_entities": "可讀取：實體"
         }
       },
       "security": {
@@ -338,6 +351,21 @@
           "relaxed": "寬鬆"
         }
       },
+      "assist_screen_style": {
+        "name": "助理畫面",
+        "state": {
+          "atom": "原子",
+          "reactor": "反應爐",
+          "dot_halo": "點狀光環",
+          "voice_pills": "語音膠囊",
+          "sentinel": "哨兵",
+          "phosphor": "螢光",
+          "light_disc": "光盤",
+          "lens": "鏡頭",
+          "iris": "虹膜",
+          "card": "卡片"
+        }
+      },
       "timer_sound": {
         "name": "計時器聲音",
         "state": {
@@ -463,6 +491,54 @@
       },
       "external_temperature": {
         "name": "外部溫度"
+      },
+      "battery_voltage": {
+        "name": "電池電壓"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi 訊號"
+      },
+      "last_restart": {
+        "name": "上次重新啟動"
+      },
+      "reset_reason": {
+        "name": "重新啟動原因",
+        "state": {
+          "power_on": "通電",
+          "external": "外部重設",
+          "software": "軟體重新啟動",
+          "panic": "當機",
+          "interrupt_watchdog": "中斷看門狗",
+          "task_watchdog": "任務看門狗",
+          "other_watchdog": "其他看門狗",
+          "deep_sleep": "從深度睡眠喚醒",
+          "brownout": "欠壓",
+          "sdio": "SDIO 重設",
+          "usb": "USB 重設",
+          "jtag": "JTAG 重設",
+          "efuse": "eFuse 錯誤",
+          "power_glitch": "電源突波",
+          "cpu_lockup": "CPU 鎖死",
+          "unknown": "未知"
+        }
+      },
+      "free_internal_memory": {
+        "name": "可用內部 RAM"
+      },
+      "free_psram": {
+        "name": "可用 PSRAM"
+      },
+      "chip_temperature": {
+        "name": "晶片溫度"
+      },
+      "ip_address": {
+        "name": "IP 位址"
+      },
+      "firmware_version": {
+        "name": "韌體版本"
+      },
+      "mac_address": {
+        "name": "MAC 位址"
       }
     },
     "assist_satellite": {
@@ -503,6 +579,24 @@
     },
     "assist_not_connected": {
       "message": "無法存取顯示器的麥克風：加密連線尚未就緒。"
+    },
+    "announcement_not_sent": {
+      "message": "公告無法送達面板：面板離線或加密連線尚未就緒。"
+    },
+    "announcement_not_played": {
+      "message": "面板無法播放公告（{error}）。"
+    },
+    "announcement_unavailable": {
+      "message": "面板無法播放公告：面板離線。"
+    },
+    "announcement_no_speaker": {
+      "message": "沒有喇叭播放公告：請在面板的「音訊」頁面上開啟面板的喇叭或用於助理回答的喇叭。"
+    },
+    "announcement_timeout": {
+      "message": "面板未能及時回報已播放公告。"
+    },
+    "assist_announcing": {
+      "message": "面板正在播放公告。請在播放結束後重試。"
     },
     "view_unavailable": {
       "message": "顯示器離線或其檢視目錄尚未就緒。"
